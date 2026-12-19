@@ -1,160 +1,140 @@
-# Labyrinth — порт на Huawei WATCH 5 / WATCH 6 (HarmonyOS, ArkTS)
+# Labyrinth for Huawei WATCH
 
-Отдельный проект: порт игры *Labyrinth* (Wear OS, Kotlin) на HarmonyOS-часы. Исходная Wear OS-версия не менялась.
-Игровое ядро перенесено **1:1** (Kotlin → ArkTS): физика, генерация лабиринтов, 30 уровней, «Супер-игра», прогресс,
-10 языков, финальный мультик, 8-битная музыка. Графика, датчики, звук, вибрация и хранилище переписаны под API HarmonyOS.
+**English** | [Русский](README.ru.md)
 
-> ## Честный статус
-> **Проверено автоматически** (в песочнице, без часов): ядро и прикладная логика совпадают с оригиналом (см. «Тесты»),
-> код проходит настоящий линтер ArkTS от Huawei, а каждый вызов платформенного API сверен с настоящими декларациями SDK.
->
-> **НЕ проверено — не было ни DevEco Studio, ни часов:** сборка HAP, запуск на устройстве, работа страницы `Index.ets`
-> (struct/ArkUI), реальные характеристики датчиков/вибро/звука, производительность. Это нужно сделать вам;
-> порядок — в разделе «Проверить на часах». Я старался не выдумывать API, но «компилируется в DevEco» и «играется на часах»
-> я утверждать не могу.
+A tilt-controlled ball-in-a-maze game for Huawei WATCH 5 and WATCH 6 (HarmonyOS, ArkTS).
+Tilt your wrist and roll the ball through a round maze to the hole in the center.
 
-## Содержание
-1. [Исследование платформы](#исследование-платформы)
-2. [Структура проекта](#структура-проекта)
-3. [Соответствие оригиналу](#соответствие-оригиналу)
-4. [Тесты](#тесты)
-5. [Осознанные отличия от оригинала](#осознанные-отличия-от-оригинала)
-6. [Проверить на часах](#проверить-на-часах)
-7. [Сборка и запуск](#сборка-и-запуск)
+This is a port of [Labyrinth for Wear OS](https://github.com/Eastman1734/labyrinth).
 
-## Исследование платформы
+> **Status.** The game core and the app logic are ported 1:1 and checked automatically against
+> the original (see [How the port was checked](#how-the-port-was-checked)). The app has **not yet been
+> built in DevEco Studio or run on a watch**. Please read
+> [docs/PORT-NOTES.ru.md](docs/PORT-NOTES.ru.md) (in Russian), section "Проверить на часах", before the first run.
 
-Источники: документация и форум Huawei Developers, репозитории Explore-In-HMOS (примеры для часов), DEV Community,
-а главное — **декларации API (`.d.ts`) из репозитория `openharmony/interface_sdk-js`**, по которым компилятор проверяет мой код.
+<table>
+<tr>
+<td align="center"><img src="docs/images/screens/01-splash.png" width="260" alt="Splash screen"><br>Splash screen</td>
+<td align="center"><img src="docs/images/screens/02-easy-blue.png" width="260" alt="Easy level"><br>An easy level (cool blue)</td>
+<td align="center"><img src="docs/images/screens/03-mid-green.png" width="260" alt="Mid-tier level"><br>A mid-tier level (green)</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/images/screens/04-parallax.png" width="260" alt="Parallax walls"><br>The walls lean with the tilt of the watch</td>
+<td align="center"><img src="docs/images/screens/05-hard-red.png" width="260" alt="Hard level"><br>A hard level (red)</td>
+<td align="center"><img src="docs/images/screens/06-neutral-tilt.png" width="260" alt="Setting the neutral tilt"><br>Long press sets the current tilt as neutral</td>
+</tr>
+</table>
 
-**Что установлено**
-* WATCH 5 и WATCH 6 — часы на HarmonyOS с полноценным ArkTS/ArkUI (stage-модель), `deviceTypes: ["wearable"]`. Это не «lite wearable»
-  (серия GT с урезанным стеком): у WATCH есть ArkUI, Canvas, Sensor/Audio Kit.
-* Экран: у WATCH 6 по данным производителя (consumer.huawei.com) **466×466**, круглый, 1.38″ (42 мм) и 1.5″ (46 мм); у WATCH 5 экран
-  той же сетки (по обзорам). В коде разрешение не зашито — всё считается от `min(w,h)/480`, как в оригинале.
-* Версия ОС: пресса (FoneArena, Android Headlines) пишет, что **WATCH 6 вышли (сентябрь 2026) на HarmonyOS 7.0**, WATCH 5 — на HarmonyOS 5.x (по материалам форума Huawei Developers).
-  Проект целится в **API 12 (HarmonyOS 5.0.0)** — нижнюю планку; обратная совместимость такого HAP на HarmonyOS 7 мной **не проверена**
-  (обычно новые версии запускают старые приложения, но подтверждения у меня нет). `scripts/check-api-levels.mjs` проверяет, что ни один
-  используемый вызов не новее API 12. Если потребуется целиться выше — поднимайте `compatibleSdkVersion`.
-* Язык — ArkTS (строгое подмножество TypeScript). Kotlin/Java на часах HarmonyOS недоступны, поэтому порт, а не обёртка.
+These screenshots were taken on the original Wear OS version. The HarmonyOS port draws the same scene
+with the same game code; it has no screenshots of its own yet.
 
-**Реальные ограничения платформы и как они решены**
+## Where it comes from
 
-| Ограничение | Решение |
-|---|---|
-| Нет `Long`; SplitMix64 и `seed·1000003+n` — 64-битные | 64-битная арифметика на половинах `uint32` (`core/Rng.ets`), бит-в-бит как Kotlin (проверено на 20 000 случайных произведений против BigInt) |
-| `Math.hypot/exp/sin…` различаются в последнем бите между JVM и JS | `hypot` заменён на `√(x²+y²)` (детерминирован везде); для остального измерено расхождение: ≤ 5.5·10⁻⁹ px за 30–40 с игры |
-| Вибро `time` задаёт длительность, но не силу | удары — встроенный эффект `haptic.effect.hard` с `intensity` 10…100 (API 12), запасной путь — `time` 10 мс |
-| В публичном `sensor.on` нет пакетной выдачи (`maxReportLatency`) | «Эко» = только частота 50 Гц вместо 100 Гц |
-| Нет аналога аппаратных слоёв Android | геометрия рисуется один раз на уровень в `OffscreenCanvas` → `ImageBitmap`; в кадре — только `drawImage` со сдвигами параллакса |
-| `CanvasRenderingContext2D.roundRect` — API 20 | плашки строятся вручную дугами и отрезками |
-| `ImageBitmap(Resource)` — только API 26 | логотип грузится через `image.createImageSource` → `PixelMap` |
-| Нет `ValueAnimator` | «монета» считается в цикле кадров по формулам оригинала, 3D-поворот — `rotate({y:1, perspective})` на компоненте Canvas |
-| Системный жест «назад» на часах | `onBackPress()` страницы → `AppController.onBack()` |
+Labyrinth is inspired by the Soviet ball-in-a-maze puzzle: a round handheld toy with
+concentric ring walls, where you tilt the toy in your hands and try to bring a small ball
+to the center.
 
-**Используемые API (все сверены с `.d.ts`, уровень ≤ 12):** `sensor.on/off` (ACCELEROMETER, GRAVITY, GYROSCOPE, `interval` в нс),
-`vibrator.startVibration/isSupportEffectSync`, `audio.createAudioRenderer` + `on('writeData')` (PCM 22050 Гц, моно, S16LE —
-тот же формат, что у синтезатора), `displaySync.create`, `preferences.getPreferencesSync`, `systemDateTime.getUptime`,
-`window.setWindowKeepScreenOn`, `i18n.System.getSystemLanguage`, Canvas 2D + `OffscreenCanvas` (единицы `LengthMetricsUnit.PX`).
-Разрешения: `ACCELEROMETER`, `GYROSCOPE`, `VIBRATE`.
+The goal was to make that old puzzle genuinely interesting on a watch, and that is hard.
+The screen is tiny, there is no toy to hold, and a flat dot sliding around feels like
+nothing. So the ball behaves like a real one: it speeds up as it rolls, slows down on its
+own and bounces off the walls. The mazes are built so that the passages are always wide
+enough for the ball, and every level has exactly one way through.
 
-**Не исследовано:** условия публикации сторонних приложений для часов в AppGallery. Запуск проверялся только как отладочная
-установка (см. «Сборка и запуск»).
+The people who tested it liked it.
 
-## Структура проекта
+## The game
+
+- **30 levels** in six tiers, from 5 to 10 rings. Inside a tier the way to the center gets
+  longer from level to level. The color of the maze shows the difficulty: cool blue for easy
+  levels, then green, yellow, and finally red. Your best time on every level is saved.
+- **Super game.** An endless mode: the game generates a new maze every time, always at the
+  hardest size (10 rings). For each level it builds 8 candidates and keeps the one with the
+  longest way through, so there are no easy levels here. Your longest streak is saved as a
+  record.
+- **Ball physics.** The ball rolls like a solid sphere, with rolling resistance, bounces off
+  the walls and friction. The gyroscope counts too: turn your wrist and the ball is pushed
+  by that as well. Gravity, bounciness, friction and vibration can be tuned in Settings.
+- **Looks and sound.** The walls lean as you tilt the watch (parallax), hard hits give a
+  short haptic tap, the menu plays 8-bit music, and after the last level there is a
+  pixel-art ending.
+- **10 languages:** English, Russian, Spanish, French, German, Portuguese, Italian,
+  Chinese (Simplified), Japanese, Korean.
+- **Battery friendly:** when you hold the watch still, the game stops redrawing the screen.
+
+### Controls
+
+Tilt the watch to roll the ball. Tap to pause. Long press sets the current tilt as neutral.
+(On the watch, the system "back" swipe also pauses the game and steps back through menus.)
+
+## Install
+
+There are no prebuilt releases yet. Build the HAP in DevEco Studio 5.x (HarmonyOS SDK 5.0.0 / API 12 or newer):
+open this folder as a project, set up debug signing (*File > Project Structure > Signing Configs*), then run it on
+the watch. On the watch, turn on Developer mode and debugging over Wi-Fi, connect with `hdc tconn <ip:port>`
+([guide](https://github.com/Explore-In-HMOS/how-to-install-debug-hap-files)), and press *Run* in DevEco Studio or use
+`hdc install`. Details and a checklist of what to verify on the first run:
+[docs/PORT-NOTES.ru.md](docs/PORT-NOTES.ru.md).
+
+## How the port was checked
+
+The game core is written in the ArkTS subset of TypeScript and is a line-by-line port of the Kotlin core.
+The same files run in Node.js, where they are compared with data recorded from the **original Kotlin code**:
+
+- all 30 mazes, their solutions and the Super game generator are identical to the original;
+- the ball trajectories match the original to within 6·10⁻⁹ px (a few billionths of a pixel) over 30-40 seconds of play, and the
+  autopilot clears all 30 levels in exactly the same number of frames;
+- all 690 strings (69 keys x 10 languages), the pixel-art ending (frame by frame) and the 8-bit music (byte by byte)
+  are identical;
+- the code passes Huawei's own ArkTS linter, and every platform API call is checked against the SDK declarations.
 
 ```
-labyrinth-huawei/
-├─ AppScope/, build-profile.json5, hvigor/, oh-package.json5   проект DevEco (API 12, wearable)
-├─ entry/src/main/
-│  ├─ module.json5, resources/ (rawfile: logo.png, menu_theme.wav, victory_theme.wav — из оригинала)
-│  └─ ets/
-│     ├─ core/         игровое ядро 1:1 с Kotlin (без зависимостей от платформы)
-│     ├─ app/          GameSession (порт GameView без рисования), AppController (порт AppRoot), MenuModel, Prefs, CutsceneModel
-│     ├─ platform/     SensorHub, Haptics, ThemePlayer, PrefsStorage, AppHost (склейка, цикл кадров DisplaySync, касания)
-│     ├─ ui/           SceneRenderer (слои сцены), UiRenderer (заставка, меню, баннеры, мультик), TextFit
-│     ├─ entryability/ EntryAbility
-│     └─ pages/        Index.ets — два Canvas (сцена + верхний слой) и привязка касаний
-├─ entry/src/ohosTest/ets/test/   тест паритета для запуска на часах (Hypium)
-├─ golden/   эталонные данные, снятые с оригинала на Kotlin
-├─ tests/    тесты для Node;  scripts/  проверки;  tools/  Kotlin-«выгрузчик» эталона, генератор I18n
-```
-
-Исходники ядра — подмножество ArkTS, оно же валидный TypeScript: те же `.ets`-файлы выполняются в Node (скрипт `sync` копирует их
-в `build/node/*.ts`). Поэтому тесты проверяют **тот самый код**, который уйдёт на часы.
-
-## Соответствие оригиналу
-
-| Kotlin (оригинал) | ArkTS (порт) | Чем подтверждено |
-|---|---|---|
-| `SplitMix64`, `MazeSpec`, `Topology`, `MazeGenerator`, `Maze` | `core/Rng, MazeSpec, Topology, MazeGenerator, Maze` | бит-в-бит: числа ГСЧ, проходы, решение, дуги/отрезки стен всех 30 уровней, 4 «супер»-забегов×4 уровня, 7 нестандартных конфигураций |
-| `Physics` (`BallWorld`) | `core/Physics` | траектории 5 сценариев (до 40 с, удары, вращение, 240 Гц) ≤ 5.5·10⁻⁹ px; автопилот проходит 30/30 уровней за то же число кадров |
-| `Levels` (`LevelCatalog`, `SuperMode`) | `core/Levels` | 30 уровней, правило отбора `selectForTier` воспроизводит таблицу seed |
-| `TiltInput`, `Parallax`, `StillnessDetector`, `ActivityGate`, `HapticPolicy`, `DisplayPower` | одноимённые | потоки по 400 событий: ≤ 1.6·10⁻¹⁴ м/с² |
-| `DifficultyPalette`, `Progress`, `RoundText` | `core/Palette, Progress, RoundText` | цвета точно; прогресс/формат времени; подбор кегля |
-| `I18n` (69 ключей × 10 языков) | `core/I18n` (**сгенерирован** из оригинала `tools/gen-i18n.mjs`) | все 690 строк, подстановки, коды локалей |
-| `Cutscene` (96×96, 20 с) | `core/Cutscene` | пиксель-в-пиксель на 415 моментах + 7 полных кадров |
-| `ChiptuneSynth` | `core/ChiptuneSynth` | PCM обеих тем побайтно равен Kotlin (0 из 1 102 500 сэмплов отличаются) и WAV из ресурсов |
-| `GameView` (логика) | `app/GameSession` | сквозные тесты «играем по датчикам» |
-| `AppRoot`, `Prefs`, `ListMenuView` (логика) | `app/AppController, Prefs, MenuModel` | сквозные тесты экранов, настроек, финала |
-| `GameView/ListMenuView/CutsceneView/LogoView` (рисование) | `ui/*` | тесты на mock-холсте (см. ниже) — **не** сверка пикселей |
-
-## Тесты
-
-```bash
 npm install
-npm run check          # всё сразу: типы, SDK-типы, API-уровни, линтер ArkTS, 54 теста
-npm test               # только тесты (Node)
+npm run check      # types, SDK check, API levels, ArkTS linter, 54 tests
 ```
-Для `typecheck:sdk`, `check:api`, `lint:arkts` нужен клон `https://github.com/openharmony/interface_sdk-js`
-(`export OHOS_SDK_JS=<путь>`; нужны каталоги `api` и `kits`). Эталон `golden/` уже в репозитории; пересоздать его с оригинала:
-`KOTLINC=… ORIG=<распакованный labyrinth> npm run golden`.
 
-Результат последнего прогона: **54 теста, 0 падений**; ArkTS-линтер — **0 замечаний на 34 файлах**; строгий TypeScript — 0 ошибок;
-SDK-типизация — 0 ошибок; все 35 платформенных вызовов ≤ API 12.
+## License
 
-Что покрывают тесты:
-* `rng`, `maze`, `physics`, `input`, `content` — **паритет с оригиналом**: данные снимаются запуском настоящего Kotlin-ядра (`tools/GoldenDump.kt`).
-  Целые числа и топология — точно; вещественные — с допуском на `libm` (фактические расхождения напечатаны в логе теста).
-* `session`, `app` — поведение: автонуль, переворот-«монета» (780/420 мс), ворота простоя и пробуждение по датчикам, вибро-политика, прогресс,
-  язык на лету, настройки, финал после 30-го уровня, «Супер-игра», сброс прогресса.
-* `render` — рендереры на mock-холсте: все аргументы конечные, число стен/слоёв, цвета срезов, ImageData мультика равен кадру ядра,
-  текст всех экранов на 10 языках по модели ширины не выходит за круг. **Это проверка логики рисования, а не внешнего вида.**
-* `ondevice` / `entry/src/ohosTest` — те же проверки паритета в виде набора Hypium для запуска **на часах** (ArkTS-рантайм — другой движок,
-  чем V8). В Node этот же файл прогоняется через мини-реализацию Hypium.
+- Free for non-commercial use and for testing.
+- If you like the game, please pay US$1 per copy.
+- Companies, corporations and other organizations: use only under an agreement and a paid
+  contract with me, the author.
 
-Намеренные проверки «на дурака»: SDK-типизация падает на выдуманном имени API; проверка API-уровней падает на `roundRect`; я проверил оба случая.
+To pay or to discuss an agreement, contact me through my GitHub profile
+([@Eastman1734](https://github.com/Eastman1734)). The full text is in
+[LICENSE.txt](LICENSE.txt) and is the one that counts.
 
-## Осознанные отличия от оригинала
+## More pictures
 
-1. **Вибрация**: Android — `createOneShot(10 мс, амплитуда)`; HarmonyOS — эффект `hard` с `intensity = амплитуда/2` (10…100). Ощущение иное, подбирается на часах.
-2. **Эко-профиль датчиков**: нет пакетной выдачи → только 50 Гц вместо 100 Гц.
-3. **Рисование**: слои Android-`View` заменены текстурами в одном Canvas; визуально те же слои, порядок и параллакс, но пиксельной сверки с Wear OS нет.
-4. **Шрифт**: системный HarmonyOS Sans вместо Roboto/Noto; метрики другие. Подбор кегля по хорде круга делает ядро по реальному `measureText`.
-5. **Числа в настройках**: всегда с точкой (Kotlin `String.format` подставлял десятичную запятую для некоторых локалей).
-6. **Не портировано**: диагностика `PerfProbe` (только для отладки на Wear OS) и режимы Wear OS «ambient/always-on».
-7. **Физика между движками** детерминирована, но не бит-в-бит на длинных траекториях (последний бит `exp/sin/cos` у JVM и V8 может отличаться) — измерено ≤ 5.5·10⁻⁹ px.
+These images are rendered from the game's own code (the maze generator and the physics
+engine), not screenshots of the watch. The core of the HarmonyOS port is verified to be identical,
+so they apply to it as well.
 
-## Проверить на часах
+All 30 levels:
 
-Порядок — от самого вероятного сбоя:
-1. **Сборка в DevEco Studio.** Откройте каталог проекта, дождитесь Sync. Вероятные места правок: `module.json5` (формат для wearable),
-   `build-profile.json5` (`compatibleSdkVersion`), страница `Index.ets` (единственный файл со `struct`: линтер ArkTS её не видел).
-2. **Оси датчиков.** Ядро ждёт конвенцию Android (на столе экраном вверх датчик читает `(0, 0, +9.81)`). Для SensorServiceKit это
-   документацией не подтверждено. Включите «Диагностика» в настройках: `gx/gy` должны быть положительными, когда правый край часов опущен.
-   Если шарик катится против наклона — поставьте `SENSOR_ACCEL_SIGN = -1` в `platform/SensorHub.ets` (единственное место).
-3. **Разрешения.** `ACCELEROMETER/GYROSCOPE/VIBRATE` указаны без диалога (предполагается `system_grant`). Если датчики молчат — проверьте тип выдачи.
-4. **Звук**: тема меню играет при запуске один раз (30 с), победная — в финале.
-5. **Вибро**: `isSupportEffectSync('haptic.effect.hard')` на вашей модели; иначе используется запасной `time`.
-6. **Производительность**: частота кадров с 4 слоями; при просадках в настройках «Слои стен» 2–3, «Эко» датчики.
-7. **«Монета»**: 3D-поворот через `rotate(perspective)` — перспектива подобрана по аналогии с `cameraDistance`, на устройстве её надо оценить глазом.
-8. **Шрифты CJK**: японский/корейский/китайский текст (запасные гарнитуры системы).
-9. Тест паритета на устройстве: создайте в DevEco модуль `ohosTest` (File → New → Test) и подставьте файлы из `entry/src/ohosTest/ets/test/`;
-   пять проверок идут около минуты (музыка считается кодом).
+![All 30 levels](docs/images/1-levels-overview.png)
 
-## Сборка и запуск
+Super game levels:
 
-1. DevEco Studio 5.x + SDK HarmonyOS 5.0.0(12) или новее; войдите Huawei ID, включите автоподпись отладки (*File → Project Structure → Signing Configs*).
-2. На часах: режим разработчика и отладка по Wi-Fi; соединение — `hdc tconn <ip:порт>` (подробно:
-   https://github.com/Explore-In-HMOS/how-to-install-debug-hap-files).
-3. *Run* в DevEco либо `hdc install entry-default-signed.hap`.
+![Super game](docs/images/4-super-game.png)
+
+<details>
+<summary>More renders</summary>
+
+One route to the center. Every maze is perfect: fully connected, with exactly one way from
+the outer ring to the hole.
+
+![Solution path](docs/images/2-solution-path.png)
+
+A ball path produced by the physics engine, steered by tilt only.
+
+![Ball path](docs/images/3-ball-physics-trail.png)
+
+Solution length grows through the campaign and stays high in the Super game.
+
+![Difficulty by solution length](docs/images/5-difficulty-curve.png)
+
+</details>
+
+---
+
+Made by Alex Balin & Claude.
