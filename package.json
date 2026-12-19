@@ -1,0 +1,23 @@
+{
+  "name": "labyrinth-huawei-tests",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Node-side parity tests for the Labyrinth HarmonyOS port (core logic only; the app itself is built in DevEco Studio)",
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync-core.mjs",
+    "typecheck": "node scripts/sync-core.mjs && node node_modules/typescript/bin/tsc -p tests/tsconfig.json --noEmit",
+    "test": "node scripts/sync-core.mjs && tsx --tsconfig tests/tsconfig.render.json --test tests/*.test.ts",
+    "typecheck:sdk": "node scripts/typecheck-platform.mjs",
+    "lint:arkts": "node scripts/lint-arkts.mjs",
+    "golden": "bash tools/make-golden.sh",
+    "check": "npm run typecheck && npm run typecheck:sdk && npm run check:api && npm run lint:arkts && npm test",
+    "check:api": "node scripts/check-api-levels.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "ohos-typescript": "^4.9.5-r11",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@kit.ArkUI": [
+        "./stubs/arkui.ts"
+      ],
+      "@ohos/hypium": [
+        "./stubs/hypium.ts"
+      ]
+    }
+  }
+}

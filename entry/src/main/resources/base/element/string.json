@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Labyrinth: tilt the watch to roll the ball to the centre"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Labyrinth"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Labyrinth"
+    }
+  ]
+}
