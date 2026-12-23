@@ -200,7 +200,7 @@ export class AppHost implements GameHost, AppServices {
     }
     if (this.sync === undefined) {
       const s = displaySync.create();
-      s.setExpectedFrameRateRange({ expectedFrameRateRange: { min: 30, max: 60, expected: 60 } });
+      s.setExpectedFrameRateRange({ min: 30, max: 60, expected: 60 });
       s.on('frame', (info: displaySync.IntervalInfo): void => {
         this.onFrame(info.timestamp);
       });
